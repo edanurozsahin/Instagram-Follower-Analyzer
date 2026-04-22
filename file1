@@ -1,0 +1,117 @@
+import time
+import random
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.chrome.service import Service
+from webdriver_manager.chrome import ChromeDriverManager
+# ================= CONFIG =================
+USERNAME = ""
+PASSWORD = ""
+
+MAX_FOLLOW = 5
+DELAY_MIN = 2
+DELAY_MAX = 5
+
+# ================= UTIL =================
+def human_delay():
+    time.sleep(random.uniform(DELAY_MIN, DELAY_MAX))
+
+def save_list(data, filename):
+    with open(filename, "w", encoding="utf-8") as f:
+        for item in data:
+            f.write(item + "\n")
+
+# ================= LOGIN =================
+def login(driver):
+    driver.get("https://www.instagram.com/")
+    time.sleep(3)
+
+    driver.find_element(By.NAME, "username").send_keys(USERNAME)
+    driver.find_element(By.NAME, "password").send_keys(PASSWORD + Keys.ENTER)
+
+    time.sleep(5)
+
+# ================= SCRAPER =================
+def open_list(driver, path):
+    driver.get(f"https://www.instagram.com/{USERNAME}/")
+    time.sleep(3)
+
+    driver.find_element(By.XPATH, f"//a[contains(@href,'/{path}')]").click()
+    time.sleep(3)
+
+    scroll_box = driver.find_element(By.XPATH, "//div[@role='dialog']//ul")
+
+    users = set()
+    last_height = 0
+
+    while True:
+        elements = driver.find_elements(By.XPATH, "//div[@role='dialog']//li//a")
+
+        for el in elements:
+            if el.text != "":
+                users.add(el.text)
+
+        driver.execute_script(
+            "arguments[0].scrollTop = arguments[0].scrollHeight",
+            scroll_box
+        )
+
+        time.sleep(2)
+
+        new_height = driver.execute_script(
+            "return arguments[0].scrollHeight",
+            scroll_box
+        )
+
+        if new_height == last_height:
+            break
+
+        last_height = new_height
+
+    return users
+
+# ================= FOLLOW =================
+def safe_follow(driver):
+    buttons = driver.find_elements(By.XPATH, "//button[text()='Takip Et']")
+    count = 0
+
+    for btn in buttons:
+        if count >= MAX_FOLLOW:
+            break
+
+        try:
+            btn.click()
+            count += 1
+            print("Takip edildi")
+            human_delay()
+        except:
+            continue
+
+# ================= MAIN =================
+driver = webdriver.Chrome()
+
+login(driver)
+
+# takipçiler
+followers = open_list(driver, "followers")
+print("Takipçi:", len(followers))
+
+# takip edilenler
+following = open_list(driver, "following")
+print("Takip edilen:", len(following))
+
+# kaydet
+save_list(followers, "followers.txt")
+save_list(following, "following.txt")
+
+# analiz
+not_following_back = following - followers
+save_list(not_following_back, "not_following_back.txt")
+
+print("Seni takip etmeyenler:", len(not_following_back))
+
+# opsiyonel follow (dikkat!)
+# safe_follow(driver)
+
+driver.quit()
